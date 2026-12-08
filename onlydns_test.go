@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/onlydns/onlydns-sdk-go"
@@ -395,5 +396,266 @@ func TestAccountOperations(t *testing.T) {
 	}
 	if !delRes.Success {
 		t.Errorf("unexpected delete result: %+v", delRes)
+	}
+}
+
+func TestStatisticsEndpoints(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/stats/traffic") {
+			if r.URL.Path != "/dns/example.com/stats/traffic" {
+				t.Errorf("unexpected path for traffic: %s", r.URL.Path)
+			}
+			if r.URL.Query().Get("step") != "1h" || r.URL.Query().Get("includeReferrals") != "false" {
+				t.Errorf("unexpected query for traffic: %s", r.URL.RawQuery)
+			}
+			json.NewEncoder(w).Encode([]onlydns.StatsTrafficPoint{
+				{
+					Time:          "2026-12-03T14:00:00Z",
+					Queries:       61234,
+					NoError:       57012,
+					NXDomain:      3981,
+					OtherRcode:    241,
+					ResponseBytes: 8712233,
+				},
+			})
+			return
+		}
+
+		if strings.Contains(r.URL.Path, "/stats/qtypes") {
+			if r.URL.Path != "/dns/example.com/stats/qtypes" {
+				t.Errorf("unexpected path for qtypes: %s", r.URL.Path)
+			}
+			if r.URL.Query().Get("includeReferrals") != "true" {
+				t.Errorf("unexpected query for qtypes: %s", r.URL.RawQuery)
+			}
+			json.NewEncoder(w).Encode([]onlydns.StatsQtypeRow{
+				{Qtype: 1, Queries: 40000},
+				{Qtype: 28, Queries: 20000},
+			})
+			return
+		}
+
+		if strings.Contains(r.URL.Path, "/stats/rcodes") {
+			if r.URL.Path != "/dns/example.com/stats/rcodes" {
+				t.Errorf("unexpected path for rcodes: %s", r.URL.Path)
+			}
+			json.NewEncoder(w).Encode([]onlydns.StatsRcodeRow{
+				{Rcode: 0, Queries: 57012},
+				{Rcode: 3, Queries: 3981},
+			})
+			return
+		}
+
+		if strings.Contains(r.URL.Path, "/stats/subdomains/series") {
+			if r.URL.Path != "/dns/example.com/stats/subdomains/series" {
+				t.Errorf("unexpected path for subdomains series: %s", r.URL.Path)
+			}
+			if r.URL.Query().Get("subdomains") != "www,@,shop" || r.URL.Query().Get("step") != "5m" {
+				t.Errorf("unexpected query for subdomains series: %s", r.URL.RawQuery)
+			}
+			json.NewEncoder(w).Encode([]onlydns.StatsSubdomainPoint{
+				{Time: "2026-12-03T14:00:00Z", Subdomain: "www", Queries: 25000},
+				{Time: "2026-12-03T14:00:00Z", Subdomain: "@", Queries: 15000},
+			})
+			return
+		}
+
+		if strings.Contains(r.URL.Path, "/stats/subdomains") {
+			if r.URL.Path != "/dns/example.com/stats/subdomains" {
+				t.Errorf("unexpected path for subdomains: %s", r.URL.Path)
+			}
+			if r.URL.Query().Get("limit") != "10" {
+				t.Errorf("unexpected query for subdomains: %s", r.URL.RawQuery)
+			}
+			json.NewEncoder(w).Encode([]onlydns.StatsSubdomainRow{
+				{Subdomain: "www", Queries: 25000, NXDomain: 0},
+				{Subdomain: "@", Queries: 15000, NXDomain: 10},
+			})
+			return
+		}
+
+		if strings.Contains(r.URL.Path, "/stats/nxdomain") {
+			if r.URL.Path != "/dns/example.com/stats/nxdomain" {
+				t.Errorf("unexpected path for nxdomain: %s", r.URL.Path)
+			}
+			if r.URL.Query().Get("limit") != "5" {
+				t.Errorf("unexpected query for nxdomain: %s", r.URL.RawQuery)
+			}
+			json.NewEncoder(w).Encode([]onlydns.StatsNxdomainRow{
+				{Name: "rand123.example.com", Queries: 500},
+			})
+			return
+		}
+
+		if strings.Contains(r.URL.Path, "/stats/countries/series") {
+			if r.URL.Path != "/dns/example.com/stats/countries/series" {
+				t.Errorf("unexpected path for countries series: %s", r.URL.Path)
+			}
+			if r.URL.Query().Get("top") != "3" || r.URL.Query().Get("step") != "15m" {
+				t.Errorf("unexpected query for countries series: %s", r.URL.RawQuery)
+			}
+			json.NewEncoder(w).Encode([]onlydns.StatsCountryPoint{
+				{Time: "2026-12-03T14:00:00Z", Country: "US", Queries: 30000},
+				{Time: "2026-12-03T14:00:00Z", Country: "DE", Queries: 10000},
+			})
+			return
+		}
+
+		if strings.Contains(r.URL.Path, "/stats/countries") {
+			if r.URL.Path != "/dns/example.com/stats/countries" {
+				t.Errorf("unexpected path for countries: %s", r.URL.Path)
+			}
+			if r.URL.Query().Get("limit") != "20" {
+				t.Errorf("unexpected query for countries: %s", r.URL.RawQuery)
+			}
+			json.NewEncoder(w).Encode([]onlydns.StatsCountryRow{
+				{Country: "US", Queries: 30000, NXDomain: 1200},
+				{Country: "DE", Queries: 10000, NXDomain: 300},
+			})
+			return
+		}
+
+		if r.URL.Path == "/dns/spikeStats" {
+			json.NewEncoder(w).Encode([]onlydns.StatsSpikeRow{
+				{
+					Zone:            "attacked-domain.com",
+					RecentQueries:   150000,
+					BaselineQueries: 5000,
+					Ratio:           30.0,
+				},
+			})
+			return
+		}
+
+		http.NotFound(w, r)
+	}))
+	defer ts.Close()
+
+	client, err := onlydns.NewClient("test_token", onlydns.WithBaseURL(ts.URL))
+	if err != nil {
+		t.Fatalf("failed to create client: %v", err)
+	}
+
+	includeFalse := false
+	includeTrue := true
+
+	// 1. GetStatsTraffic with unnormalized domain
+	traffic, err := client.GetStatsTraffic(context.Background(), "EXAMPLE.COM.", onlydns.StatsTrafficOptions{
+		From:             "2026-12-03T00:00:00Z",
+		To:               "2026-12-03T23:59:59Z",
+		Step:             onlydns.StatsStep1h,
+		IncludeReferrals: &includeFalse,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error getting stats traffic: %v", err)
+	}
+	if len(traffic) != 1 || traffic[0].Queries != 61234 || traffic[0].ResponseBytes != 8712233 {
+		t.Errorf("unexpected traffic response: %+v", traffic)
+	}
+
+	// 2. GetStatsQtypes
+	qtypes, err := client.GetStatsQtypes(context.Background(), "example.com", onlydns.StatsQtypesOptions{
+		IncludeReferrals: &includeTrue,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error getting stats qtypes: %v", err)
+	}
+	if len(qtypes) != 2 || qtypes[0].Qtype != 1 || qtypes[0].Queries != 40000 {
+		t.Errorf("unexpected qtypes response: %+v", qtypes)
+	}
+
+	// 3. GetStatsRcodes
+	rcodes, err := client.GetStatsRcodes(context.Background(), "example.com")
+	if err != nil {
+		t.Fatalf("unexpected error getting stats rcodes: %v", err)
+	}
+	if len(rcodes) != 2 || rcodes[0].Rcode != 0 || rcodes[0].Queries != 57012 {
+		t.Errorf("unexpected rcodes response: %+v", rcodes)
+	}
+
+	// 4. GetStatsSubdomains
+	subdomains, err := client.GetStatsSubdomains(context.Background(), "example.com", onlydns.StatsSubdomainsOptions{
+		Limit: 10,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error getting stats subdomains: %v", err)
+	}
+	if len(subdomains) != 2 || subdomains[0].Subdomain != "www" {
+		t.Errorf("unexpected subdomains response: %+v", subdomains)
+	}
+
+	// 5. GetStatsSubdomainSeries
+	subSeries, err := client.GetStatsSubdomainSeries(context.Background(), "example.com", onlydns.StatsSubdomainSeriesOptions{
+		Subdomains: []string{"www", "@", "shop"},
+		Step:       onlydns.StatsStep5m,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error getting stats subdomain series: %v", err)
+	}
+	if len(subSeries) != 2 || subSeries[0].Subdomain != "www" {
+		t.Errorf("unexpected subdomain series response: %+v", subSeries)
+	}
+
+	// 6. GetStatsNxdomain
+	nxdomains, err := client.GetStatsNxdomain(context.Background(), "example.com", onlydns.StatsNxdomainOptions{
+		Limit: 5,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error getting stats nxdomain: %v", err)
+	}
+	if len(nxdomains) != 1 || nxdomains[0].Name != "rand123.example.com" {
+		t.Errorf("unexpected nxdomain response: %+v", nxdomains)
+	}
+
+	// 7. GetStatsCountries
+	countries, err := client.GetStatsCountries(context.Background(), "example.com", onlydns.StatsCountriesOptions{
+		Limit: 20,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error getting stats countries: %v", err)
+	}
+	if len(countries) != 2 || countries[0].Country != "US" {
+		t.Errorf("unexpected countries response: %+v", countries)
+	}
+
+	// 8. GetStatsCountrySeries
+	countrySeries, err := client.GetStatsCountrySeries(context.Background(), "example.com", onlydns.StatsCountrySeriesOptions{
+		Top:  3,
+		Step: onlydns.StatsStep15m,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error getting stats country series: %v", err)
+	}
+	if len(countrySeries) != 2 || countrySeries[0].Country != "US" {
+		t.Errorf("unexpected country series response: %+v", countrySeries)
+	}
+
+	// 9. GetTrafficSpikes
+	spikes, err := client.GetTrafficSpikes(context.Background())
+	if err != nil {
+		t.Fatalf("unexpected error getting traffic spikes: %v", err)
+	}
+	if len(spikes) != 1 || spikes[0].Zone != "attacked-domain.com" || spikes[0].Ratio != 30.0 {
+		t.Errorf("unexpected spikes response: %+v", spikes)
+	}
+}
+
+func TestGetTrafficSpikesEmpty(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode([]onlydns.StatsSpikeRow{})
+	}))
+	defer ts.Close()
+
+	client, err := onlydns.NewClient("test_token", onlydns.WithBaseURL(ts.URL))
+	if err != nil {
+		t.Fatalf("failed to create client: %v", err)
+	}
+
+	spikes, err := client.GetTrafficSpikes(context.Background())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if spikes == nil || len(spikes) != 0 {
+		t.Errorf("expected empty slice, got %+v", spikes)
 	}
 }

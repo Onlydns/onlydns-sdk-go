@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	Version        = "1.0.2"
+	Version        = "1.1.0"
 	DefaultBaseURL = "https://api.onlydns.com/v1"
 )
 

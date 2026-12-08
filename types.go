@@ -309,3 +309,141 @@ type AccountOidcTestResponse struct {
 	UserinfoEndpoint        *string  `json:"userinfoEndpoint,omitempty"`
 	ScopesSupported         []string `json:"scopesSupported,omitempty"`
 }
+
+// StatsStep defines bucket size for statistics time series.
+type StatsStep string
+
+const (
+	StatsStep1m  StatsStep = "1m"
+	StatsStep5m  StatsStep = "5m"
+	StatsStep15m StatsStep = "15m"
+	StatsStep1h  StatsStep = "1h"
+	StatsStep1d  StatsStep = "1d"
+)
+
+// StatsTrafficPoint represents traffic queries in one time bucket.
+type StatsTrafficPoint struct {
+	Time          string `json:"time"`
+	Queries       int64  `json:"queries"`
+	NoError       int64  `json:"noerror"`
+	NXDomain      int64  `json:"nxdomain"`
+	OtherRcode    int64  `json:"otherRcode"`
+	ResponseBytes int64  `json:"responseBytes"`
+}
+
+// StatsQtypeRow represents queries of one query type in the range.
+type StatsQtypeRow struct {
+	Qtype   int   `json:"qtype"`
+	Queries int64 `json:"queries"`
+}
+
+// StatsRcodeRow represents queries answered with one response code in the range.
+type StatsRcodeRow struct {
+	Rcode   int   `json:"rcode"`
+	Queries int64 `json:"queries"`
+}
+
+// StatsSubdomainRow represents queries for one subdomain in the range.
+type StatsSubdomainRow struct {
+	Subdomain string `json:"subdomain"`
+	Queries   int64  `json:"queries"`
+	NXDomain  int64  `json:"nxdomain"`
+}
+
+// StatsSubdomainPoint represents queries for one subdomain in one bucket.
+type StatsSubdomainPoint struct {
+	Time      string `json:"time"`
+	Subdomain string `json:"subdomain"`
+	Queries   int64  `json:"queries"`
+}
+
+// StatsNxdomainRow represents queries for one non-existent domain name.
+type StatsNxdomainRow struct {
+	Name    string `json:"name"`
+	Queries int64  `json:"queries"`
+}
+
+// StatsCountryRow represents queries from one country in the range.
+type StatsCountryRow struct {
+	Country  string `json:"country"`
+	Queries  int64  `json:"queries"`
+	NXDomain int64  `json:"nxdomain"`
+}
+
+// StatsCountryPoint represents queries from one country in one bucket.
+type StatsCountryPoint struct {
+	Time    string `json:"time"`
+	Country string `json:"country"`
+	Queries int64  `json:"queries"`
+}
+
+// StatsSpikeRow represents a zone with unusually high traffic.
+type StatsSpikeRow struct {
+	Zone            string  `json:"zone"`
+	RecentQueries   int64   `json:"recentQueries"`
+	BaselineQueries int64   `json:"baselineQueries"`
+	Ratio           float64 `json:"ratio"`
+}
+
+// StatsTrafficOptions represents optional parameters for GetStatsTraffic.
+type StatsTrafficOptions struct {
+	From             string
+	To               string
+	Step             StatsStep
+	IncludeReferrals *bool
+}
+
+// StatsQtypesOptions represents optional parameters for GetStatsQtypes.
+type StatsQtypesOptions struct {
+	From             string
+	To               string
+	IncludeReferrals *bool
+}
+
+// StatsRcodesOptions represents optional parameters for GetStatsRcodes.
+type StatsRcodesOptions struct {
+	From             string
+	To               string
+	IncludeReferrals *bool
+}
+
+// StatsSubdomainsOptions represents optional parameters for GetStatsSubdomains.
+type StatsSubdomainsOptions struct {
+	From             string
+	To               string
+	Limit            int
+	IncludeReferrals *bool
+}
+
+// StatsSubdomainSeriesOptions represents parameters for GetStatsSubdomainSeries.
+type StatsSubdomainSeriesOptions struct {
+	Subdomains       []string
+	From             string
+	To               string
+	Step             StatsStep
+	IncludeReferrals *bool
+}
+
+// StatsNxdomainOptions represents optional parameters for GetStatsNxdomain.
+type StatsNxdomainOptions struct {
+	From  string
+	To    string
+	Limit int
+}
+
+// StatsCountriesOptions represents optional parameters for GetStatsCountries.
+type StatsCountriesOptions struct {
+	From             string
+	To               string
+	Limit            int
+	IncludeReferrals *bool
+}
+
+// StatsCountrySeriesOptions represents optional parameters for GetStatsCountrySeries.
+type StatsCountrySeriesOptions struct {
+	From             string
+	To               string
+	Step             StatsStep
+	Top              int
+	IncludeReferrals *bool
+}

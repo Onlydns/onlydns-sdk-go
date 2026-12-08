@@ -121,6 +121,52 @@ err = client.EnableDnssec(ctx, "my-new-domain.com")
 err = client.DisableDnssec(ctx, "my-new-domain.com")
 ```
 
+## DNS Statistics & Traffic Spikes
+
+```go
+// 1. Fetch traffic time series by response code bucket
+includeRef := false
+traffic, err := client.GetStatsTraffic(ctx, "example.com", onlydns.StatsTrafficOptions{
+	From:             "2026-12-03T00:00:00Z",
+	To:               "2026-12-03T23:59:59Z",
+	Step:             onlydns.StatsStep1h,
+	IncludeReferrals: &includeRef,
+})
+if err != nil {
+	log.Fatalf("Failed to fetch traffic stats: %v", err)
+}
+for _, p := range traffic {
+	fmt.Printf("%s: %d queries (noerror: %d, nxdomain: %d)\n", p.Time, p.Queries, p.NoError, p.NXDomain)
+}
+
+// 2. Query distribution by record type and response code
+qtypes, err := client.GetStatsQtypes(ctx, "example.com")
+rcodes, err := client.GetStatsRcodes(ctx, "example.com")
+
+// 3. Top queried subdomains and subdomain time series
+subdomains, err := client.GetStatsSubdomains(ctx, "example.com", onlydns.StatsSubdomainsOptions{Limit: 10})
+subSeries, err := client.GetStatsSubdomainSeries(ctx, "example.com", onlydns.StatsSubdomainSeriesOptions{
+	Subdomains: []string{"www", "@"},
+	Step:       onlydns.StatsStep5m,
+})
+
+// 4. Investigate NXDOMAIN query floods
+nxdomains, err := client.GetStatsNxdomain(ctx, "example.com", onlydns.StatsNxdomainOptions{Limit: 20})
+
+// 5. Geographical metrics and country time series
+countries, err := client.GetStatsCountries(ctx, "example.com", onlydns.StatsCountriesOptions{Limit: 10})
+countrySeries, err := client.GetStatsCountrySeries(ctx, "example.com", onlydns.StatsCountrySeriesOptions{Top: 5, Step: onlydns.StatsStep1h})
+
+// 6. Monitor account-wide traffic spikes (>= 3x 7-day median baseline)
+spikes, err := client.GetTrafficSpikes(ctx)
+if err != nil {
+	log.Fatalf("Failed to get traffic spikes: %v", err)
+}
+for _, spike := range spikes {
+	fmt.Printf("Spike in zone %s: ratio %.2f (recent: %d, baseline: %d)\n", spike.Zone, spike.Ratio, spike.RecentQueries, spike.BaselineQueries)
+}
+```
+
 ## License
 
 MIT License.
