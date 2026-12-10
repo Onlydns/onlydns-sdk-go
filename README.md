@@ -183,10 +183,12 @@ if err != nil {
 // 2. Records of one version, in the same form as GetRecords
 old, err := client.GetHistoryRecords(ctx, "example.com", versions[1].HistoryID)
 
-// 3. What a restore would change
+// 3. What changed since that version (restoring it undoes these changes):
+//    Added since (a restore deletes them), Removed = deleted since (a restore adds
+//    them back), Changed with Before (in the version) and After (now)
 current, err := client.GetRecords(ctx, "example.com")
-diff := onlydns.DiffRecords(current, old)
-fmt.Printf("%d added, %d removed, %d changed\n", len(diff.Added), len(diff.Removed), len(diff.Changed))
+diff := onlydns.DiffRecords(old, current)
+fmt.Printf("since then: %d added, %d deleted, %d changed\n", len(diff.Added), len(diff.Removed), len(diff.Changed))
 
 // 4. Restore it (needs the records:write scope). The restore is saved as a
 //    new version, so it can be undone the same way.
