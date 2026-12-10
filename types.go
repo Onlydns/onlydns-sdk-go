@@ -98,6 +98,37 @@ type DNSRecord struct {
 	Records []string   `json:"records"`
 }
 
+// DNSHistoryPoint is a saved version of a zone, taken each time the zone's SOA serial changes.
+type DNSHistoryPoint struct {
+	HistoryID string `json:"historyId"`
+	Serial    int64  `json:"serial"`
+	// CreatedAt is when the version was saved (ISO 8601, UTC).
+	CreatedAt string `json:"createdAt"`
+}
+
+// ListHistoryOptions holds paging for ListHistory. Zero values use the API defaults
+// (offset 0, limit 200; the maximum limit is 1000).
+type ListHistoryOptions struct {
+	Offset int
+	Limit  int
+}
+
+// RecordSetChange is a record set present in both lists whose TTL or values differ.
+type RecordSetChange struct {
+	Before DNSRecord `json:"before"`
+	After  DNSRecord `json:"after"`
+}
+
+// RecordDiff is the result of DiffRecords.
+type RecordDiff struct {
+	// Added holds record sets only in the second list.
+	Added []DNSRecord `json:"added"`
+	// Removed holds record sets only in the first list.
+	Removed []DNSRecord `json:"removed"`
+	// Changed holds record sets in both lists whose TTL or values differ.
+	Changed []RecordSetChange `json:"changed"`
+}
+
 // TsigKey represents a TSIG Key configured on the account.
 type TsigKey struct {
 	Name      string        `json:"name"`
@@ -156,6 +187,10 @@ type BillingPackageFeatures struct {
 	TSIG      bool `json:"tsig"`
 	Proxy     bool `json:"proxy"`
 	CustomSSO bool `json:"customSSO"`
+	// ZoneHistoryChanges is the number of zone versions kept per zone (-1 = unlimited, 0 = none).
+	ZoneHistoryChanges int `json:"zoneHistoryChanges"`
+	// ZoneHistoryRetentionDays is how many days zone versions are kept (-1 = unlimited, 0 = none).
+	ZoneHistoryRetentionDays int `json:"zoneHistoryRetentionDays"`
 }
 
 // BillingPackage represents billing package details and feature entitlements.
