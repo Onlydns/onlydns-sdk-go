@@ -659,3 +659,103 @@ func TestGetTrafficSpikesEmpty(t *testing.T) {
 		t.Errorf("expected empty slice, got %+v", spikes)
 	}
 }
+
+func TestZoneHistory(t *testing.T) {
+	const id = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
+	var seen []string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.Method+" "+r.URL.EscapedPath()+"?"+r.URL.RawQuery)
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/restore"):
+			if r.ContentLength > 0 {
+				t.Errorf("restore sent a body")
+			}
+			w.WriteHeader(http.StatusNoContent)
+		case strings.HasSuffix(r.URL.Path, "/records"):
+			json.NewEncoder(w).Encode([]onlydns.DNSRecord{{Name: "www.example.com.", Type: "A", TTL: 300, Records: []string{"192.0.2.1"}}})
+		default:
+			json.NewEncoder(w).Encode([]onlydns.DNSHistoryPoint{{HistoryID: id, Serial: 2026121001, CreatedAt: "2026-12-10T08:00:00.000Z"}})
+		}
+	}))
+	defer ts.Close()
+
+	client, _ := onlydns.NewClient("test_token", onlydns.WithBaseURL(ts.URL))
+	ctx := context.Background()
+
+	points, err := client.ListHistory(ctx, "Example.COM.", onlydns.ListHistoryOptions{Offset: 10, Limit: 5})
+	if err != nil || len(points) != 1 || points[0].Serial != 2026121001 || points[0].HistoryID != id {
+		t.Fatalf("ListHistory: %v %v", points, err)
+	}
+	if _, err := client.ListHistory(ctx, "example.com"); err != nil {
+		t.Fatal(err)
+	}
+	records, err := client.GetHistoryRecords(ctx, "example.com", "a/b")
+	if err != nil || len(records) != 1 || records[0].Type != "A" {
+		t.Fatalf("GetHistoryRecords: %v %v", records, err)
+	}
+	if err := client.RestoreHistory(ctx, "example.com.", id); err != nil {
+		t.Fatalf("RestoreHistory: %v", err)
+	}
+
+	want := []string{
+		"GET /dns/example.com/history?limit=5&offset=10",
+		"GET /dns/example.com/history?",
+		"GET /dns/example.com/history/a%2Fb/records?",
+		"POST /dns/example.com/history/" + id + "/restore?",
+	}
+	if strings.Join(seen, "\n") != strings.Join(want, "\n") {
+		t.Errorf("requests:\n%s\nwant:\n%s", strings.Join(seen, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestZoneHistoryErrors(t *testing.T) {
+	for _, status := range []int{403, 404, 409} {
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(status)
+			json.NewEncoder(w).Encode(map[string]interface{}{"title": "refused", "description": []string{"refused"}})
+		}))
+		client, _ := onlydns.NewClient("t", onlydns.WithBaseURL(ts.URL))
+		err := client.RestoreHistory(context.Background(), "example.com", "x")
+		ts.Close()
+		switch status {
+		case 404:
+			if _, ok := err.(*onlydns.NotFoundError); !ok {
+				t.Errorf("404: got %T", err)
+			}
+		default:
+			apiErr, ok := err.(*onlydns.APIError)
+			if !ok || apiErr.StatusCode != status {
+				t.Errorf("%d: got %T %v", status, err, err)
+			}
+		}
+	}
+}
+
+func TestDiffRecords(t *testing.T) {
+	before := []onlydns.DNSRecord{
+		{Name: "example.com.", Type: "MX", TTL: 3600, Records: []string{"10 a.example.com.", "20 b.example.com."}},
+		{Name: "www.example.com.", Type: "A", TTL: 300, Records: []string{"192.0.2.1"}},
+		{Name: "old.example.com.", Type: "A", TTL: 300, Records: []string{"192.0.2.9"}},
+		{Name: "ttl.example.com.", Type: "TXT", TTL: 300, Records: []string{`"x"`}},
+	}
+	after := []onlydns.DNSRecord{
+		{Name: "EXAMPLE.COM", Type: "mx", TTL: 3600, Records: []string{"20 b.example.com.", "10 a.example.com."}},
+		{Name: "www.example.com.", Type: "A", TTL: 300, Records: []string{"192.0.2.2"}},
+		{Name: "new.example.com.", Type: "AAAA", TTL: 300, Records: []string{"2001:db8::1"}},
+		{Name: "ttl.example.com.", Type: "TXT", TTL: 600, Records: []string{`"x"`}},
+	}
+	d := onlydns.DiffRecords(before, after)
+	if len(d.Added) != 1 || d.Added[0].Name != "new.example.com." {
+		t.Errorf("added: %v", d.Added)
+	}
+	if len(d.Removed) != 1 || d.Removed[0].Name != "old.example.com." {
+		t.Errorf("removed: %v", d.Removed)
+	}
+	if len(d.Changed) != 2 || d.Changed[0].After.Name != "ttl.example.com." || d.Changed[1].Before.Records[0] != "192.0.2.1" {
+		t.Errorf("changed: %v", d.Changed)
+	}
+	empty := onlydns.DiffRecords(nil, nil)
+	if len(empty.Added)+len(empty.Removed)+len(empty.Changed) != 0 || empty.Added == nil {
+		t.Errorf("empty diff: %#v", empty)
+	}
+}

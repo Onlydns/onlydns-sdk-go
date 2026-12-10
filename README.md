@@ -167,6 +167,51 @@ for _, spike := range spikes {
 }
 ```
 
+## Zone History
+
+A version of a zone is saved each time its SOA serial changes. You can list
+the versions, read the records of one, compare it with the current records
+and restore it.
+
+```go
+// 1. Versions, newest first (default limit 200, maximum 1000)
+versions, err := client.ListHistory(ctx, "example.com", onlydns.ListHistoryOptions{Limit: 20})
+if err != nil {
+	log.Fatal(err)
+}
+
+// 2. Records of one version, in the same form as GetRecords
+old, err := client.GetHistoryRecords(ctx, "example.com", versions[1].HistoryID)
+
+// 3. What changed since that version (restoring it undoes these changes):
+//    Added since (a restore deletes them), Removed = deleted since (a restore adds
+//    them back), Changed with Before (in the version) and After (now)
+current, err := client.GetRecords(ctx, "example.com")
+diff := onlydns.DiffRecords(old, current)
+fmt.Printf("since then: %d added, %d deleted, %d changed\n", len(diff.Added), len(diff.Removed), len(diff.Changed))
+
+// 4. Restore it (needs the records:write scope). The restore is saved as a
+//    new version, so it can be undone the same way.
+err = client.RestoreHistory(ctx, "example.com", versions[1].HistoryID)
+```
+
+`DiffRecords(before, after)` matches record sets by name (case and trailing
+dot ignored) and type; a set is changed when its TTL or its values differ
+(value order ignored).
+
+How many versions and how many days are kept depends on the billing package
+(`Features.ZoneHistoryChanges` and `Features.ZoneHistoryRetentionDays`;
+`-1` means unlimited). A restore is never blocked by the daily change limit,
+so a broken zone can always be put back.
+
+Errors:
+
+| Status | Error | Meaning |
+|---|---|---|
+| 403 | `*APIError` | Zone history is not in the package, the version is outside the package limits, the token lacks the scope, or the account is suspended |
+| 404 | `*NotFoundError` | Domain or version not found |
+| 409 | `*APIError` | The version has no records, so it cannot be restored |
+
 ## License
 
 MIT License.
