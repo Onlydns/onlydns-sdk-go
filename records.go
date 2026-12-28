@@ -30,6 +30,18 @@ func (c *Client) ReplaceRecords(ctx context.Context, domainName string, records 
 	return c.request(ctx, "PUT", path, nil, records, nil)
 }
 
+// PatchRecords creates, modifies and deletes individual record sets. All changes are applied, or none;
+// record sets that are not named are left alone. Requires the records:write scope.
+//
+// Returns a *NotFoundError when a record set to modify or delete does not exist, and an *APIError with
+// status 409 when a record set to create already exists.
+func (c *Client) PatchRecords(ctx context.Context, domainName string, changes []DNSRecordChange) error {
+	encodedDomain := url.PathEscape(domainName)
+	path := fmt.Sprintf("/dns/%s/records", encodedDomain)
+
+	return c.request(ctx, "PATCH", path, nil, changes, nil)
+}
+
 // AddRecord adds or merges DNS record values for a specific hostname and type.
 func (c *Client) AddRecord(ctx context.Context, domainName, name string, recordType RecordType, records []string, ttl int) ([]DNSRecord, error) {
 	current, err := c.GetRecords(ctx, domainName)

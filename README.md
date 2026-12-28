@@ -81,6 +81,37 @@ func main() {
 }
 ```
 
+## Changing Individual Records
+
+`PatchRecords` creates, modifies and deletes record sets in one request. All changes are
+applied, or none. Record sets you don't name are left alone, so unlike the
+helpers above it never sends the whole zone back.
+
+```go
+ttl := 300
+err := client.PatchRecords(ctx, "example.com", []onlydns.DNSRecordChange{
+	{Action: onlydns.RecordActionCreate, Name: "api.example.com.", Type: onlydns.RecordTypeA, TTL: &ttl, Records: []string{"192.0.2.1"}},
+	{Action: onlydns.RecordActionModify, Name: "www.example.com.", Type: onlydns.RecordTypeA, Records: []string{"192.0.2.2"}},
+	{Action: onlydns.RecordActionDelete, Name: "old.example.com.", Type: onlydns.RecordTypeCNAME},
+})
+```
+
+- **create** needs a TTL and records; the record set must not exist yet.
+- **modify** takes a TTL, records or both; what you leave out keeps its value.
+  Records replace *all* values of the record set.
+- **delete** removes the whole record set and takes no TTL or records. To remove
+  one value, use modify with the values to keep.
+- Deletes are applied first, so a `CNAME` can be replaced by an `A` record in
+  one call. Each name and type can be used once per call.
+- Names must be full host names (`www.example.com.`).
+
+| Status | Error | Meaning |
+|---|---|---|
+| 400 | `*ValidationError` | Invalid change, for example a name outside the zone, or the record contents were refused |
+| 403 | `*APIError` | The token lacks the `records:write` scope, the account is suspended, or the package's record limit would be exceeded |
+| 404 | `*NotFoundError` | Domain not found, or a record set to modify or delete does not exist |
+| 409 | `*APIError` | A record set to create already exists, or conflicts with an `A`, `URL` or `PROXY` record of the same name |
+
 ## TSIG Key Management
 
 ```go

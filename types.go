@@ -40,21 +40,21 @@ const (
 type DNSSECKeyAlgorithm int
 
 const (
-	DNSSECKeyAlgorithmRSAMD5            DNSSECKeyAlgorithm = 1
-	DNSSECKeyAlgorithmDiffieHellman     DNSSECKeyAlgorithm = 2
-	DNSSECKeyAlgorithmDSASHA1           DNSSECKeyAlgorithm = 3
-	DNSSECKeyAlgorithmRSASHA1           DNSSECKeyAlgorithm = 5
-	DNSSECKeyAlgorithmDSANSEC3SHA1      DNSSECKeyAlgorithm = 6
-	DNSSECKeyAlgorithmRSASHA1NSEC3SHA1  DNSSECKeyAlgorithm = 7
-	DNSSECKeyAlgorithmRSASHA256         DNSSECKeyAlgorithm = 8
-	DNSSECKeyAlgorithmRSASHA512         DNSSECKeyAlgorithm = 10
-	DNSSECKeyAlgorithmGOSTR34102001     DNSSECKeyAlgorithm = 12
-	DNSSECKeyAlgorithmECDSAP256SHA256   DNSSECKeyAlgorithm = 13
-	DNSSECKeyAlgorithmECDSAP384SHA384   DNSSECKeyAlgorithm = 14
-	DNSSECKeyAlgorithmED25519           DNSSECKeyAlgorithm = 15
-	DNSSECKeyAlgorithmED448             DNSSECKeyAlgorithm = 16
-	DNSSECKeyAlgorithmSM2SM3            DNSSECKeyAlgorithm = 17
-	DNSSECKeyAlgorithmECCGOST12         DNSSECKeyAlgorithm = 23
+	DNSSECKeyAlgorithmRSAMD5           DNSSECKeyAlgorithm = 1
+	DNSSECKeyAlgorithmDiffieHellman    DNSSECKeyAlgorithm = 2
+	DNSSECKeyAlgorithmDSASHA1          DNSSECKeyAlgorithm = 3
+	DNSSECKeyAlgorithmRSASHA1          DNSSECKeyAlgorithm = 5
+	DNSSECKeyAlgorithmDSANSEC3SHA1     DNSSECKeyAlgorithm = 6
+	DNSSECKeyAlgorithmRSASHA1NSEC3SHA1 DNSSECKeyAlgorithm = 7
+	DNSSECKeyAlgorithmRSASHA256        DNSSECKeyAlgorithm = 8
+	DNSSECKeyAlgorithmRSASHA512        DNSSECKeyAlgorithm = 10
+	DNSSECKeyAlgorithmGOSTR34102001    DNSSECKeyAlgorithm = 12
+	DNSSECKeyAlgorithmECDSAP256SHA256  DNSSECKeyAlgorithm = 13
+	DNSSECKeyAlgorithmECDSAP384SHA384  DNSSECKeyAlgorithm = 14
+	DNSSECKeyAlgorithmED25519          DNSSECKeyAlgorithm = 15
+	DNSSECKeyAlgorithmED448            DNSSECKeyAlgorithm = 16
+	DNSSECKeyAlgorithmSM2SM3           DNSSECKeyAlgorithm = 17
+	DNSSECKeyAlgorithmECCGOST12        DNSSECKeyAlgorithm = 23
 )
 
 // DNSSECKeyDigestType defines supported DNSSEC Key Digest Types.
@@ -96,6 +96,28 @@ type DNSRecord struct {
 	Type    RecordType `json:"type"`
 	TTL     int        `json:"ttl"`
 	Records []string   `json:"records"`
+}
+
+// RecordAction says what a DNSRecordChange does.
+type RecordAction string
+
+const (
+	RecordActionCreate RecordAction = "create"
+	RecordActionModify RecordAction = "modify"
+	RecordActionDelete RecordAction = "delete"
+)
+
+// DNSRecordChange is one change to the record set with this name and type, for PatchRecords.
+type DNSRecordChange struct {
+	Action RecordAction `json:"action"`
+	// Name is the full host name, e.g. "www.example.com.".
+	Name string     `json:"name"`
+	Type RecordType `json:"type"`
+	// TTL is required for create, optional for modify (nil keeps the TTL) and must be nil for delete.
+	TTL *int `json:"ttl,omitempty"`
+	// Records are all values of the record set. Required for create, optional for modify
+	// (nil keeps the values) and must be nil for delete.
+	Records []string `json:"records,omitzero"`
 }
 
 // DNSHistoryPoint is a saved version of a zone, taken each time the zone's SOA serial changes.

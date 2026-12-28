@@ -759,3 +759,55 @@ func TestDiffRecords(t *testing.T) {
 		t.Errorf("empty diff: %#v", empty)
 	}
 }
+
+func TestPatchRecords(t *testing.T) {
+	var method, path, body string
+	status := http.StatusNoContent
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		buf := new(strings.Builder)
+		var raw json.RawMessage
+		json.NewDecoder(r.Body).Decode(&raw)
+		buf.Write(raw)
+		method, path, body = r.Method, r.URL.Path, buf.String()
+		w.WriteHeader(status)
+		if status != http.StatusNoContent {
+			w.Write([]byte(`{"title":"Error processing request","description":["Record already exists"]}`))
+		}
+	}))
+	defer ts.Close()
+
+	client, err := onlydns.NewClient("test_token", onlydns.WithBaseURL(ts.URL))
+	if err != nil {
+		t.Fatalf("failed to create client: %v", err)
+	}
+
+	ttl, zero := 300, 0
+	changes := []onlydns.DNSRecordChange{
+		{Action: onlydns.RecordActionCreate, Name: "api.example.com.", Type: onlydns.RecordTypeA, TTL: &ttl, Records: []string{"192.0.2.1"}},
+		{Action: onlydns.RecordActionModify, Name: "www.example.com.", Type: onlydns.RecordTypeA, TTL: &zero},
+		{Action: onlydns.RecordActionDelete, Name: "old.example.com.", Type: onlydns.RecordTypeCNAME},
+	}
+	if err := client.PatchRecords(context.Background(), "example.com", changes); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if method != "PATCH" || path != "/dns/example.com/records" {
+		t.Errorf("unexpected request: %s %s", method, path)
+	}
+	want := `[{"action":"create","name":"api.example.com.","type":"A","ttl":300,"records":["192.0.2.1"]},` +
+		`{"action":"modify","name":"www.example.com.","type":"A","ttl":0},` +
+		`{"action":"delete","name":"old.example.com.","type":"CNAME"}]`
+	if body != want {
+		t.Errorf("unexpected body:\n got %s\nwant %s", body, want)
+	}
+
+	status = http.StatusConflict
+	err = client.PatchRecords(context.Background(), "example.com", changes)
+	if apiErr, ok := err.(*onlydns.APIError); !ok || apiErr.StatusCode != 409 {
+		t.Errorf("expected APIError 409, got %v", err)
+	}
+	status = http.StatusNotFound
+	err = client.PatchRecords(context.Background(), "example.com", changes)
+	if _, ok := err.(*onlydns.NotFoundError); !ok {
+		t.Errorf("expected NotFoundError, got %v", err)
+	}
+}
