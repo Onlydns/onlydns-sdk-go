@@ -1,5 +1,7 @@
 package onlydns
 
+import "encoding/json"
+
 // RecordType defines supported DNS record types.
 type RecordType string
 
@@ -117,7 +119,21 @@ type DNSRecordChange struct {
 	TTL *int `json:"ttl,omitempty"`
 	// Records are all values of the record set. Required for create, optional for modify
 	// (nil keeps the values) and must be nil for delete.
-	Records []string `json:"records,omitzero"`
+	Records []string `json:"records"`
+}
+
+// MarshalJSON omits nil Records, but sends an empty list so that the API refuses it instead of
+// silently keeping the values. (The omitzero tag does this too, but needs Go 1.24.)
+func (c DNSRecordChange) MarshalJSON() ([]byte, error) {
+	type plain DNSRecordChange
+	change := struct {
+		plain
+		Records *[]string `json:"records,omitempty"`
+	}{plain: plain(c)}
+	if c.Records != nil {
+		change.Records = &c.Records
+	}
+	return json.Marshal(change)
 }
 
 // DNSHistoryPoint is a saved version of a zone, taken each time the zone's SOA serial changes.

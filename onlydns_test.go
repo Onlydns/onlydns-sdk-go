@@ -789,6 +789,7 @@ func TestPatchRecords(t *testing.T) {
 		{Action: onlydns.RecordActionCreate, Name: "api.example.com.", Type: onlydns.RecordTypeA, TTL: &ttl, Records: []string{"192.0.2.1"}},
 		{Action: onlydns.RecordActionModify, Name: "www.example.com.", Type: onlydns.RecordTypeA, TTL: &zero},
 		{Action: onlydns.RecordActionDelete, Name: "old.example.com.", Type: onlydns.RecordTypeCNAME},
+		{Action: onlydns.RecordActionModify, Name: "empty.example.com.", Type: onlydns.RecordTypeA, Records: []string{}},
 	}
 	if err := client.PatchRecords(context.Background(), "example.com", changes); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -798,7 +799,8 @@ func TestPatchRecords(t *testing.T) {
 	}
 	want := `[{"action":"create","name":"api.example.com.","type":"A","ttl":300,"records":["192.0.2.1"]},` +
 		`{"action":"modify","name":"www.example.com.","type":"A","ttl":0},` +
-		`{"action":"delete","name":"old.example.com.","type":"CNAME"}]`
+		`{"action":"delete","name":"old.example.com.","type":"CNAME"},` +
+		`{"action":"modify","name":"empty.example.com.","type":"A","records":[]}]`
 	if body != want {
 		t.Errorf("unexpected body:\n got %s\nwant %s", body, want)
 	}
