@@ -48,7 +48,7 @@ func TestListDomains(t *testing.T) {
 }
 
 func TestAddRecordHelper(t *testing.T) {
-	var putRecords []onlydns.DNSRecord
+	var changes []onlydns.DNSRecordChange
 
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "GET" && r.URL.Path == "/dns/example.com/records" {
@@ -57,8 +57,8 @@ func TestAddRecordHelper(t *testing.T) {
 			})
 			return
 		}
-		if r.Method == "PUT" && r.URL.Path == "/dns/example.com/records" {
-			json.NewDecoder(r.Body).Decode(&putRecords)
+		if r.Method == "PATCH" && r.URL.Path == "/dns/example.com/records" {
+			json.NewDecoder(r.Body).Decode(&changes)
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
@@ -84,6 +84,9 @@ func TestAddRecordHelper(t *testing.T) {
 	}
 	if updated[0].TTL != 600 {
 		t.Errorf("expected TTL 600, got %d", updated[0].TTL)
+	}
+	if len(changes) != 1 || changes[0].Action != onlydns.RecordActionModify || changes[0].Name != "mail.example.com." || len(changes[0].Records) != 2 {
+		t.Errorf("unexpected changes sent: %+v", changes)
 	}
 }
 
@@ -809,5 +812,76 @@ func TestPatchRecords(t *testing.T) {
 	err = client.PatchRecords(context.Background(), "example.com", changes)
 	if _, ok := err.(*onlydns.NotFoundError); !ok {
 		t.Errorf("expected NotFoundError, got %v", err)
+	}
+}
+
+func TestRecordHelpersChangeOnlyTheirRecordSets(t *testing.T) {
+	var sent string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case "GET":
+			w.Write([]byte(`[{"name":"www.example.com.","type":"A","ttl":300,"records":["192.0.2.1"]},` +
+				`{"name":"www.example.com.","type":"TXT","ttl":300,"records":["\"x\""]},` +
+				`{"name":"other.example.com.","type":"A","ttl":300,"records":["192.0.2.9"]}]`))
+		case "PATCH":
+			var raw json.RawMessage
+			json.NewDecoder(r.Body).Decode(&raw)
+			sent = string(raw)
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			t.Errorf("unexpected method %s", r.Method)
+		}
+	}))
+	defer ts.Close()
+	client, err := onlydns.NewClient("test_token", onlydns.WithBaseURL(ts.URL))
+	if err != nil {
+		t.Fatalf("failed to create client: %v", err)
+	}
+
+	ctx := context.Background()
+	typeA, ttl := onlydns.RecordTypeA, 60
+	value, missing := "192.0.2.1", "192.0.2.77"
+	five := []string{"192.0.2.5"}
+	tests := []struct {
+		name  string
+		run   func() ([]onlydns.DNSRecord, error)
+		sent  string
+		count int
+	}{
+		{"add new", func() ([]onlydns.DNSRecord, error) {
+			return client.AddRecord(ctx, "example.com", "new", typeA, five, 0)
+		},
+			`[{"action":"create","name":"new.example.com.","type":"A","ttl":300,"records":["192.0.2.5"]}]`, 4},
+		{"add keeps ttl", func() ([]onlydns.DNSRecord, error) {
+			return client.AddRecord(ctx, "example.com", "www", typeA, five, 0)
+		},
+			`[{"action":"modify","name":"www.example.com.","type":"A","records":["192.0.2.1","192.0.2.5"]}]`, 3},
+		{"update", func() ([]onlydns.DNSRecord, error) {
+			return client.UpdateRecord(ctx, "example.com", "www.example.com", typeA, five, nil)
+		},
+			`[{"action":"modify","name":"www.example.com.","type":"A","records":["192.0.2.5"]}]`, 3},
+		{"update new", func() ([]onlydns.DNSRecord, error) {
+			return client.UpdateRecord(ctx, "example.com", "@", typeA, five, &ttl)
+		},
+			`[{"action":"create","name":"example.com.","type":"A","ttl":60,"records":["192.0.2.5"]}]`, 4},
+		{"remove all types", func() ([]onlydns.DNSRecord, error) { return client.RemoveRecord(ctx, "example.com", "www", nil, nil) },
+			`[{"action":"delete","name":"www.example.com.","type":"A"},{"action":"delete","name":"www.example.com.","type":"TXT"}]`, 1},
+		{"remove last value", func() ([]onlydns.DNSRecord, error) {
+			return client.RemoveRecord(ctx, "example.com", "www", &typeA, &value)
+		},
+			`[{"action":"delete","name":"www.example.com.","type":"A"}]`, 2},
+		{"remove missing value", func() ([]onlydns.DNSRecord, error) {
+			return client.RemoveRecord(ctx, "example.com", "www", &typeA, &missing)
+		}, "", 3},
+	}
+	for _, tt := range tests {
+		sent = ""
+		records, err := tt.run()
+		if err != nil {
+			t.Errorf("%s: %v", tt.name, err)
+		}
+		if sent != tt.sent || len(records) != tt.count {
+			t.Errorf("%s:\n got %d %s\nwant %d %s", tt.name, len(records), sent, tt.count, tt.sent)
+		}
 	}
 }

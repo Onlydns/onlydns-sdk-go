@@ -110,7 +110,7 @@ const (
 // DNSRecordChange is one change to the record set with this name and type, for PatchRecords.
 type DNSRecordChange struct {
 	Action RecordAction `json:"action"`
-	// Name is the full host name, e.g. "www.example.com.".
+	// Name is relative ("www", "@" for the domain itself) or full ("www.example.com.").
 	Name string     `json:"name"`
 	Type RecordType `json:"type"`
 	// TTL is required for create, optional for modify (nil keeps the TTL) and must be nil for delete.

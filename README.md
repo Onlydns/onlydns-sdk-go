@@ -11,7 +11,7 @@ go get github.com/onlydns/onlydns-sdk-go
 ## Features
 
 - **Idiomatic Go**: Context-aware API calls, clean error handling, and zero external dependencies.
-- **High-Level Atomic Helpers**: Convenient methods (`AddRecord`, `RemoveRecord`, `UpdateRecord`, `FindRecords`) that manage read-modify-write cycles over bulk replacement.
+- **High-Level Atomic Helpers**: Convenient methods (`AddRecord`, `RemoveRecord`, `UpdateRecord`, `FindRecords`) that read the current records and change only the record sets concerned.
 - **Complete TSIG Key Management**: Generate and assign TSIG keys with fine-grained AXFR / DNS update permissions.
 - **Environment Auto-Detection**: Automatically reads token from `ONLYDNS_API_TOKEN`.
 
@@ -84,8 +84,8 @@ func main() {
 ## Changing Individual Records
 
 `PatchRecords` creates, modifies and deletes record sets in one request. All changes are
-applied, or none. Record sets you don't name are left alone, so unlike the
-helpers above it never sends the whole zone back.
+applied, or none. Record sets you don't name are left alone. The add, update
+and remove helpers above use the same request for the record sets they change.
 
 ```go
 ttl := 300
@@ -103,7 +103,7 @@ err := client.PatchRecords(ctx, "example.com", []onlydns.DNSRecordChange{
   one value, use modify with the values to keep.
 - Deletes are applied first, so a `CNAME` can be replaced by an `A` record in
   one call. Each name and type can be used once per call.
-- Names must be full host names (`www.example.com.`).
+- Names can be relative (`www`, `@` for the domain itself) or full (`www.example.com.`).
 
 | Status | Error | Meaning |
 |---|---|---|
